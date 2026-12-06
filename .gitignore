@@ -1,0 +1,10 @@
+*.exe
+*.pdb
+dist/
+backup-*/
+settings.json
+credential*.xml
+config.ini
+last-run.txt
+*.log
+.vs/
