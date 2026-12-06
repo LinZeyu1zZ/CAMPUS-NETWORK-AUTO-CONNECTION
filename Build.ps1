@@ -7,7 +7,7 @@ if (-not (Test-Path -LiteralPath $compiler)) {
     throw 'The 64-bit .NET Framework 4.x C# compiler is required.'
 }
 
-$output = Join-Path $PSScriptRoot $(if ($Stage) { 'CAPUS NETWORK AUTO CONNECTION.next.exe' } else { 'CAPUS NETWORK AUTO CONNECTION.exe' })
+$output = Join-Path $PSScriptRoot $(if ($Stage) { 'CAMPUS NETWORK AUTO CONNECTION.next.exe' } else { 'CAMPUS NETWORK AUTO CONNECTION.exe' })
 $hotspot = Join-Path $PSScriptRoot 'hotspot.ps1'
 $sources = @('Program.cs', 'Monitor.cs', 'WindowsServices.cs', 'WifiProfiles.cs', 'Drcom.cs', 'ScriptLogin.cs') | ForEach-Object {
     Join-Path $PSScriptRoot $_

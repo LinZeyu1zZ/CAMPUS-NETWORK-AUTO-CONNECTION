@@ -6,8 +6,8 @@ using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyTitle("CAPUS NETWORK AUTO CONNECTION")]
-[assembly: System.Reflection.AssemblyProduct("CAPUS NETWORK AUTO CONNECTION")]
+[assembly: System.Reflection.AssemblyTitle("CAMPUS NETWORK AUTO CONNECTION")]
+[assembly: System.Reflection.AssemblyProduct("CAMPUS NETWORK AUTO CONNECTION")]
 [assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
 [assembly: System.Reflection.AssemblyFileVersion("1.0.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.7.2")]
@@ -40,7 +40,7 @@ namespace CampusNetwork
             {
                 if (!firstInstance)
                 {
-                    if (!autoStart) MessageBox.Show("程序已在运行。从 Windows 系统托盘打开它。", "CAPUS NETWORK AUTO CONNECTION");
+                    if (!autoStart) MessageBox.Show("程序已在运行。从 Windows 系统托盘打开它。", "CAMPUS NETWORK AUTO CONNECTION");
                     return;
                 }
 
@@ -65,7 +65,7 @@ namespace CampusNetwork
         private readonly CheckBox autoStart = new CheckBox { Text = "登录 Windows 后自动开始", AutoSize = true };
         private readonly TextBox log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill };
         private readonly Button run = new Button { Text = "开始监控", AutoSize = true };
-        private readonly NotifyIcon tray = new NotifyIcon { Icon = SystemIcons.Information, Text = "CAPUS NETWORK AUTO CONNECTION" };
+        private readonly NotifyIcon tray = new NotifyIcon { Icon = SystemIcons.Information, Text = "CAMPUS NETWORK AUTO CONNECTION" };
         private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
         private readonly ToolStripMenuItem trayToggle = new ToolStripMenuItem("开始监控");
         private readonly bool startHidden;
@@ -77,7 +77,7 @@ namespace CampusNetwork
         internal MainForm(bool startHidden, bool resume)
         {
             this.startHidden = startHidden;
-            Text = "CAPUS NETWORK AUTO CONNECTION";
+            Text = "CAMPUS NETWORK AUTO CONNECTION";
             Icon = SystemIcons.Information;
             Font = new Font("Microsoft YaHei UI", 9F);
             AutoScaleMode = AutoScaleMode.Font;
@@ -151,7 +151,7 @@ namespace CampusNetwork
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(layout);
 
-            var title = new Label { Text = "CAPUS NETWORK AUTO CONNECTION", AutoSize = true, Font = new Font(Font.FontFamily, 16F, FontStyle.Bold), Margin = new Padding(0, 0, 0, 12), ForeColor = Color.FromArgb(19, 38, 58) };
+            var title = new Label { Text = "CAMPUS NETWORK AUTO CONNECTION", AutoSize = true, Font = new Font(Font.FontFamily, 16F, FontStyle.Bold), Margin = new Padding(0, 0, 0, 12), ForeColor = Color.FromArgb(19, 38, 58) };
             layout.Controls.Add(title, 0, 0);
             var statuses = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, AutoSize = true, Margin = new Padding(0, 0, 0, 11) };
             statuses.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
@@ -342,7 +342,7 @@ namespace CampusNetwork
         {
             tray.Visible = true;
             Hide();
-            if (notify) tray.ShowBalloonTip(2500, "CAPUS NETWORK AUTO CONNECTION", "监控正在系统托盘运行。", ToolTipIcon.Info);
+            if (notify) tray.ShowBalloonTip(2500, "CAMPUS NETWORK AUTO CONNECTION", "监控正在系统托盘运行。", ToolTipIcon.Info);
         }
 
         private void ShowWindow()

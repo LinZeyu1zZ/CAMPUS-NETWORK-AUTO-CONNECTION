@@ -1,10 +1,10 @@
-# CAPUS NETWORK AUTO CONNECTION
+# CAMPUS NETWORK AUTO CONNECTION
 
 安徽大学校园网自动连接工具，适用于 Windows 10/11 x64。持续检测网页连通性，断网后自动认证，支持系统托盘、登录自启与移动热点维护。
 
 ## 下载与使用
 
-从本仓库的 **Releases** 下载 Windows x64 ZIP，解压后双击 `CAPUS NETWORK AUTO CONNECTION.exe`。首次填写校园网账号和密码，点击「开始监控」。账号与平时网页登录格式一致，需要运营商后缀时一并填写。
+从本仓库的 **Releases** 下载 Windows x64 ZIP，解压后双击 `CAMPUS NETWORK AUTO CONNECTION.exe`。首次填写校园网账号和密码，点击「开始监控」。账号与平时网页登录格式一致，需要运营商后缀时一并填写。
 
 - 默认每 15 秒检测一次，检测间隔可设为 5～300 秒。连续两次检测失败后自动连接。
 - 有线连接优先，否则尝试连接已保存的 `ahu.portal`。首次使用无线网络时，先在 Windows 中手动连接一次以保存 Wi-Fi 配置。
