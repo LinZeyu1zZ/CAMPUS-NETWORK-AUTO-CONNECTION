@@ -17,6 +17,14 @@ $arguments = @('/nologo', '/platform:x64', '/codepage:65001', '/optimize+', '/wa
     '/r:Microsoft.CSharp.dll', '/r:System.Security.dll', '/r:System.Web.dll', "/resource:$hotspot,CampusNetwork.Hotspot",
     "/resource:$(Join-Path $PSScriptRoot 'CampusNetwork.Login.ps1'),CampusNetwork.Login")
 if ($Test -or $ProbePortal) {
+    if ($Test) {
+        $previousModulePath = $env:PSModulePath
+        try {
+            Remove-Item Env:\PSModulePath -ErrorAction SilentlyContinue
+            & (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File (Join-Path $PSScriptRoot 'CampusNetwork.Script.Tests.ps1')
+            if ($LASTEXITCODE -ne 0) { throw 'PowerShell regression tests failed.' }
+        } finally { $env:PSModulePath = $previousModulePath }
+    }
     $testOutput = Join-Path ([IO.Path]::GetTempPath()) ('CampusNetwork.Tests-' + [guid]::NewGuid().ToString('N') + '.exe')
     try {
         & $compiler @arguments /target:exe /main:CampusNetwork.MonitorTests "/out:$testOutput" @sources (Join-Path $PSScriptRoot 'Monitor.Tests.cs')

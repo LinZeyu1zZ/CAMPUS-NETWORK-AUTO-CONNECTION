@@ -8,8 +8,8 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("CAMPUS NETWORK AUTO CONNECTION")]
 [assembly: System.Reflection.AssemblyProduct("CAMPUS NETWORK AUTO CONNECTION")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.0.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.0.1.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.7.2")]
 
 namespace CampusNetwork
@@ -25,6 +25,9 @@ namespace CampusNetwork
                 File.WriteAllLines(args[1], new[] {
                     "Internet=" + internet.State,
                     "CampusSession=" + internet.CampusSession,
+                    "Target=" + internet.TargetLabel,
+                    "TargetNetwork=" + internet.NetworkId,
+                    "ProbeDetail=" + internet.Detail,
                     "SystemProxyUnreachable=" + internet.ProxyUnreachable,
                     "WindowsNetworks=" + WindowsServices.ConnectedNetworks().Length,
                     "SavedWifiProfiles=" + WifiProfiles.List().Length,
@@ -73,6 +76,7 @@ namespace CampusNetwork
         private CancellationTokenSource cancellation;
         private bool checking, exiting;
         private string lastAction;
+        private string lastTarget;
 
         internal MainForm(bool startHidden, bool resume)
         {
@@ -257,6 +261,7 @@ namespace CampusNetwork
             monitor = new NetworkMonitor(settings, credentials);
             cancellation = new CancellationTokenSource();
             lastAction = null;
+            lastTarget = null;
             SetRunning(true);
             ShowStatus(networkStatus, "正在检测互联网");
             ShowStatus(hotspotStatus, settings.KeepHotspot ? "等待检测结果" : "自动热点已关闭");
@@ -303,6 +308,11 @@ namespace CampusNetwork
             {
                 var result = await System.Threading.Tasks.Task.Run(() => activeMonitor.Check(token), token);
                 if (token.IsCancellationRequested || exiting) return;
+                if (result.Target != null && result.Target != lastTarget)
+                {
+                    WriteLog("当前监控网卡：" + result.Target);
+                    lastTarget = result.Target;
+                }
                 ShowStatus(networkStatus, result.Network);
                 ShowStatus(hotspotStatus, result.Hotspot);
                 if (result.Network == "互联网已连接") lastAction = null;
@@ -330,6 +340,17 @@ namespace CampusNetwork
 
         private void WriteLog(string message)
         {
+            try
+            {
+                string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "CampusNetworkKeeper", "logs");
+                Directory.CreateDirectory(directory);
+                File.AppendAllText(Path.Combine(directory, DateTime.Now.ToString("yyyy-MM-dd") + ".log"),
+                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + "  " + message + Environment.NewLine,
+                    System.Text.Encoding.UTF8);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
             if (log.TextLength > 16000)
             {
                 int start = log.Text.IndexOf('\n', 8000);

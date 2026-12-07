@@ -1,5 +1,5 @@
-param(
-    [ValidateSet('Install', 'Run', 'Check')]
+﻿param(
+    [ValidateSet('Install', 'Run', 'Check', 'Probe')]
     [string]$Mode = 'Install',
     [pscredential]$CredentialOverride
 )
@@ -11,13 +11,14 @@ $userDirectory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')
 $credentialFile = Join-Path $userDirectory 'credential.xml'
 $installedScript = Join-Path $userDirectory 'CampusNetwork.ps1'
 $logPath = Join-Path $userDirectory 'last-run.txt'
-$userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'
+$userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 $campusSsid = 'ahu.portal'
 
-function Get-PortalJson($path, $parameters) {
+function Get-PortalJson($path, $parameters, [switch]$appendLanguage) {
     $query = ($parameters.GetEnumerator() | ForEach-Object {
         [uri]::EscapeDataString([string]$_.Key) + '=' + [uri]::EscapeDataString([string]$_.Value)
     }) -join '&'
+    if ($appendLanguage) { $query += '&lang=zh' }
     $body = [CampusHttp]::Get($path + '?' + $query, $sourceIp, $userAgent)
     if ($body -notmatch '(?s)^\s*(?:drCampus|dr\d+)\s*\(\s*(\{.*\})\s*\)\s*;?\s*$') {
         throw 'Unexpected response from the campus portal.'
@@ -106,10 +107,23 @@ function Request-CampusWiFi($adapter, [string]$ssid) {
 }
 
 function Test-CampusInternet([string]$ip) {
-    # Bind the Windows connectivity probe to the campus address.
+    # Verify real HTTPS traffic on the selected adapter. A Microsoft-only probe
+    # can be reachable on a restricted campus session and is not proof of login.
     $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
-    $result = & $curl --disable --ipv4 --silent --fail --noproxy '*' --max-time 4 --interface $ip 'http://www.msftconnecttest.com/connecttest.txt'
-    return $LASTEXITCODE -eq 0 -and ($result -join "`n") -ceq 'Microsoft Connect Test'
+    foreach ($url in 'https://www.baidu.com/', 'https://www.sogou.com/robots.txt', 'https://www.bilibili.com/robots.txt') {
+        $code = & $curl --disable --ipv4 --silent --fail --noproxy '*' --max-time 4 --interface $ip --output NUL --write-out '%{http_code}' $url
+        if ($LASTEXITCODE -eq 0 -and ($code -join '') -eq '200') { return $true }
+    }
+    return $false
+}
+
+function Get-PortalSetting([string]$scriptText, [string]$name, [string]$valuePattern) {
+    $pattern = "(?m)^\s*var\s+" + [regex]::Escape($name) + "\s*=\s*'(" + $valuePattern + ")'\s*;"
+    $setting = [regex]::Match($scriptText, $pattern)
+    if (-not $setting.Success) {
+        throw "The campus portal did not provide a supported $name setting."
+    }
+    return $setting.Groups[1].Value
 }
 
 function Connect-CampusNetwork([pscredential]$credential, $status) {
@@ -125,23 +139,33 @@ function Connect-CampusNetwork([pscredential]$credential, $status) {
         v = Get-Random -Minimum 500 -Maximum 10500
         lang = 'zh'
     })).data
+    $credentialMode = [string]$config.no_filter_accandpwd
     if ($config.login_method -ne 1 -or $config.enable_r3 -ne 0 -or
-        $config.no_filter_accandpwd -ne 0 -or $config.captcha_enable -ne 0 -or
+        $credentialMode -notin @('0', '1') -or $config.captcha_enable -ne 0 -or
         $config.password_cut -ne 0 -or $config.account_prefix -ne 0 -or
         $config.program_index -ne 'Ybx2i91796459807' -or
         $config.page_index -ne 'G2rfQ31796459860') {
         throw 'The campus login page has changed. Open the portal to sign in.'
     }
 
-    # Apply the same field encoding as the verified Dr.COM login page.
+    # The portal publishes its request encoding and key source in a41.js.
+    $portalScript = [CampusHttp]::Get("$portal/a41.js", $sourceIp, $userAgent)
+    [void](Get-PortalSetting $portalScript 'page_data_encrypt' '1')
+    [void](Get-PortalSetting $portalScript 'apg_switch' '0')
+    $keyType = Get-PortalSetting $portalScript 'encryption_type' '[01]'
+    $keySource = if ($keyType -eq '1') {
+        Get-PortalSetting $portalScript 'secret_key' '[\x21-\x26\x28-\x5B\x5D-\x7E]{1,256}'
+    } else {
+        $ip
+    }
     $key = 0
-    foreach ($character in $ip.ToCharArray()) { $key = $key -bxor [int]$character }
+    foreach ($character in $keySource.ToCharArray()) { $key = $key -bxor [int]$character }
     $mac = [string]$status.ss4
     if ($mac -notmatch '^[a-fA-F0-9]{12}$') { $mac = '000000000000' }
     $parameters = [ordered]@{
-        callback = 'drCampus'
+        callback = 'dr' + (Get-Random -Minimum 1000 -Maximum 10000)
         login_method = 1
-        is_base64encode = 0
+        is_base64encode = $credentialMode
         user_account = $credential.UserName
         user_password = $credential.GetNetworkCredential().Password
         wlan_user_ip = $ip
@@ -150,11 +174,11 @@ function Connect-CampusNetwork([pscredential]$credential, $status) {
         wlan_vlan_id = 0
         wlan_ac_ip = ''
         wlan_ac_name = ''
-        authex_enable = 0
+        authex_enable = ''
         jsVersion = '4.5.2'
         uuid = ''
         terminal_type = 1
-        lang = 'zh'
+        lang = 'zh-cn'
         user_agent = $userAgent
         enable_r3 = 0
         mac_type = 0
@@ -163,6 +187,13 @@ function Connect-CampusNetwork([pscredential]$credential, $status) {
         business_type = 1
         program_index = $config.program_index
         page_index = $config.page_index
+    }
+    if ($credentialMode -eq '1') {
+        foreach ($field in 'user_account', 'user_password') {
+            $fieldBytes = [Text.Encoding]::UTF8.GetBytes($parameters[$field])
+            $parameters[$field] = [Convert]::ToBase64String($fieldBytes)
+            [Array]::Clear($fieldBytes, 0, $fieldBytes.Length)
+        }
     }
     $request = [ordered]@{}
     foreach ($name in $parameters.Keys) {
@@ -174,7 +205,8 @@ function Connect-CampusNetwork([pscredential]$credential, $status) {
     $request['encrypt'] = 1
     $request['v'] = Get-Random -Minimum 500 -Maximum 10500
     try {
-        $response = Get-PortalJson "$portalApi/login" $request
+        # The portal appends its plain UI language after the encoded login fields.
+        $response = Get-PortalJson "$portalApi/login" $request -AppendLanguage
     } catch {
         throw 'The campus login request could not be confirmed. Check the portal in a browser.'
     } finally {
@@ -192,6 +224,37 @@ function Connect-CampusNetwork([pscredential]$credential, $status) {
     $code = [string]$response.ret_code
     if ($code -notmatch '^\d{1,5}$') { $code = 'unknown' }
     throw "Campus login was rejected (code $code). Check your account and password in the portal."
+}
+
+function Get-CampusObservation {
+    $observation = [ordered]@{ state = 'Offline'; session = 'Unknown'; networkId = ''; label = ''; detail = '' }
+    try {
+        $network = Select-CampusAdapter (Get-NetAdapter -Physical) $campusSsid
+        if (-not $network) { throw 'No Ethernet link or enabled Wi-Fi adapter detected.' }
+        $observation.label = $network.Label
+        $observation.networkId = [string]$network.Adapter.ifIndex
+        if (-not $network.Ready) { throw "Waiting to join $campusSsid." }
+        $sourceIp = Get-CampusSourceAddress $network.Adapter
+        if (-not $sourceIp) { throw "Waiting for an IPv4 address on $($network.Label)." }
+        $observation.networkId += ':' + $sourceIp
+        if (Test-CampusInternet $sourceIp) {
+            $observation.state = 'Online'
+        } else {
+            try {
+                $status = Get-PortalStatus
+                if ($status.v46ip -eq $sourceIp) {
+                    if ([string]$status.result -eq '0') {
+                        $observation.session = 'SignedOut'
+                        $observation.state = 'Portal'
+                    } elseif ([string]$status.result -eq '1') {
+                        $observation.session = 'SignedIn'
+                        $observation.detail = 'Portal reports online, but source-bound internet checks failed.'
+                    }
+                }
+            } catch { $observation.detail = 'Source-bound internet checks failed; portal status unavailable.' }
+        }
+    } catch { $observation.detail = $_.Exception.GetBaseException().Message }
+    return [pscustomobject]$observation
 }
 
 if ($Mode -eq 'Install') {
@@ -268,6 +331,10 @@ public static class CampusHttp
     }
 }
 '@
+if ($Mode -eq 'Probe') {
+    Get-CampusObservation | ConvertTo-Json -Compress
+    exit 0
+}
 $exitCode = 0
 try {
     if ($Mode -eq 'Run') {

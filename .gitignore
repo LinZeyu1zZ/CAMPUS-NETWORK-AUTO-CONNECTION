@@ -8,3 +8,4 @@ config.ini
 last-run.txt
 *.log
 .vs/
+*.tmp

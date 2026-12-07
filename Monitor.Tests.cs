@@ -33,6 +33,7 @@ namespace CampusNetwork
                 TestMonitor();
                 TestPortal();
                 TestScriptIntegration();
+                TestTargetRecovery();
             }
             catch (Exception ex) { Console.Error.WriteLine(ex.GetType().Name + ": " + ex.Message); Environment.ExitCode = 1; return; }
             Console.WriteLine("Passed: monitoring, hotspot recovery, script invocation, Unicode credentials over stdin, retry, timeout, cancellation, DPAPI and legacy regression checks. No real login submitted.");
@@ -205,6 +206,28 @@ namespace CampusNetwork
             check(); Assert(logins == 0, "Single failed probe must not run script");
             check(); check();
             Assert(logins == 1 && wifiCalls == 0, "Wired recovery, script cooldown or delegation failed");
+        }
+
+        private static void TestTargetRecovery()
+        {
+            var wired = ScriptLogin.ParseObservation("{\"state\":\"Portal\",\"session\":\"SignedOut\",\"networkId\":\"7:192.0.2.7\",\"label\":\"Ethernet\",\"detail\":\"\"}");
+            var wifi = ScriptLogin.ParseObservation("{\"state\":\"Online\",\"session\":\"Unknown\",\"networkId\":\"8:192.0.2.8\",\"label\":\"Wi-Fi\",\"detail\":\"\"}");
+            var malformed = ScriptLogin.ParseObservation("{\"state\":\"Online\",\"session\":\"Unknown\",\"networkId\":\"\",\"label\":\"\",\"detail\":\"\"}");
+            Assert(malformed.State == InternetState.Offline, "An online result without a bound target must not bypass authentication");
+            var monitor = new NetworkMonitor(new Settings { KeepHotspot = false }, new CampusCredentials("synthetic", "synthetic"));
+            int submissions = 0;
+            Func<InternetObservation, MonitorResult> check = observation => monitor.Check(observation, CancellationToken.None,
+                () => new[] { "Wi-Fi-is-online" }, name => { throw new InvalidOperationException("Legacy Wi-Fi reconnect must not run"); },
+                (page, token) => { submissions++; return Task.FromResult(new LoginResult(LoginState.Rejected, "synthetic rejection")); },
+                token => Task.FromResult(wired), (ensure, token) => "off", true).GetAwaiter().GetResult();
+            check(wired); check(wired); check(wired);
+            Assert(submissions == 1, "Working Wi-Fi masked wired authentication, or rejected credentials were repeated");
+            Assert(check(wifi).Network == "互联网已连接", "Wi-Fi fallback should be online only after the selected target changes");
+            check(wired); check(wired);
+            Assert(submissions == 2, "Switching target must clear the previous target's rejection hold");
+            var probe = ScriptLogin.Execute("param($Mode,$CredentialOverride) if ($Mode -ne 'Probe' -or $null -ne $CredentialOverride) { exit 9 }; 'probe-only'",
+                null, "Probe", CancellationToken.None, 10).GetAwaiter().GetResult();
+            Assert(probe.ExitCode == 0 && probe.Output == "probe-only", "Read-only probe mode or credential isolation failed");
         }
     }
 }

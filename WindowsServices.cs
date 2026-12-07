@@ -22,14 +22,19 @@ namespace CampusNetwork
         internal readonly Uri PortalPage;
         internal readonly CampusSessionState CampusSession;
         internal readonly bool ProxyUnreachable;
+        internal readonly string NetworkId, TargetLabel, Detail;
 
         internal InternetObservation(InternetState state, Uri portalPage = null,
-            CampusSessionState campusSession = CampusSessionState.Unknown, bool proxyUnreachable = false)
+            CampusSessionState campusSession = CampusSessionState.Unknown, bool proxyUnreachable = false,
+            string networkId = null, string targetLabel = null, string detail = null)
         {
             State = state;
             PortalPage = portalPage;
             CampusSession = campusSession;
             ProxyUnreachable = proxyUnreachable;
+            NetworkId = networkId;
+            TargetLabel = targetLabel;
+            Detail = detail;
         }
     }
 

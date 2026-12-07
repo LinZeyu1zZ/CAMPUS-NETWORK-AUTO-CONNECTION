@@ -71,7 +71,7 @@ namespace CampusNetwork
 
     internal sealed class MonitorResult
     {
-        internal string Network, Hotspot, Action;
+        internal string Network, Hotspot, Action, Target;
     }
 
     internal sealed class NetworkMonitor
@@ -85,6 +85,7 @@ namespace CampusNetwork
         private string loginHold;
         private TimeSpan nextLoginAttempt;
         private TimeSpan nextWifiAttempt;
+        private string targetNetwork;
 
         internal NetworkMonitor(Settings settings, CampusCredentials credentials)
         {
@@ -97,14 +98,16 @@ namespace CampusNetwork
         internal async Task<MonitorResult> Check(CancellationToken token)
         {
             var internet = await Observe(token).ConfigureAwait(false);
-            return await Check(internet, token, WindowsServices.ConnectedNetworks, WifiProfiles.Connect,
+            var result = await Check(internet, token, WindowsServices.ConnectedNetworks, WifiProfiles.Connect,
                 (page, cancellation) => ScriptLogin.Run(credentials, cancellation),
                 Observe, WindowsServices.Hotspot, true).ConfigureAwait(false);
+            result.Target = internet.TargetLabel + " / " + internet.NetworkId;
+            return result;
         }
 
         internal Task<InternetObservation> Observe(CancellationToken token)
         {
-            return InternetProbe.Check(token);
+            return ScriptLogin.Observe(token);
         }
 
         private bool IsCampusNetwork(string[] networks)
@@ -118,6 +121,13 @@ namespace CampusNetwork
             bool useVerifiedScript = false)
         {
             token.ThrowIfCancellationRequested();
+            if (useVerifiedScript && targetNetwork != internet.NetworkId)
+            {
+                targetNetwork = internet.NetworkId;
+                failedChecks = temporaryFailures = 0;
+                loginHold = null;
+                nextLoginAttempt = nextWifiAttempt = TimeSpan.Zero;
+            }
             var result = new MonitorResult { Hotspot = settings.KeepHotspot ? "等待互联网恢复" : "自动热点已关闭" };
             if (internet.State == InternetState.Online) return Online(result, token, checkHotspot, internet.ProxyUnreachable);
 
